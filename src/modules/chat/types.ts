@@ -5,12 +5,23 @@
 /**
  * WebSocket request types - sent from client to backend
  */
-export type WSRequestType = "FILL_AND_SEND" | "GET_HISTORY" | "GET_SESSIONS" | "NEW_CHAT" | "UPLOAD_FILE";
+export type WSRequestType =
+  | "FILL_AND_SEND"
+  | "GET_HISTORY"
+  | "GET_SESSIONS"
+  | "NEW_CHAT"
+  | "UPLOAD_FILE";
 
 /**
  * WebSocket response types - received from backend
  */
-export type WSResponseType = "SESSIONS" | "HISTORY" | "NEW_CHAT_RESPONSE" | "FILE_UPLOAD_COMPLETE" | "STREAM_CHUNK" | "STREAM_END";
+export type WSResponseType =
+  | "SESSIONS"
+  | "HISTORY"
+  | "NEW_CHAT_RESPONSE"
+  | "FILE_UPLOAD_COMPLETE"
+  | "STREAM_CHUNK"
+  | "STREAM_END";
 
 /**
  * Message role types - from backend

@@ -235,11 +235,9 @@ export class ChatUIFactory {
       id: "chat-new-chat-btn",
       classList: ["chat-connect-btn"],
       textContent: "New Chat",
-      properties: { style: "display: none" },
+      properties: { style: "display: none" as any },
     });
-    newChatBtn.addEventListener("click", () =>
-      this.handleNewChatClick(doc),
-    );
+    newChatBtn.addEventListener("click", () => this.handleNewChatClick(doc));
 
     statusBar.appendChild(statusIndicator);
     statusBar.appendChild(connectBtn);
@@ -1046,7 +1044,12 @@ export class ChatUIFactory {
 
       // Render based on role
       if (msg.role === "user") {
-        this.renderHistoryUserMessage(doc, msgId, msg.content, msg.file_attachments);
+        this.renderHistoryUserMessage(
+          doc,
+          msgId,
+          msg.content,
+          msg.file_attachments,
+        );
       } else if (msg.role === "assistant") {
         // Render thinking if reasoning_content exists
         if (msg.reasoning_content) {
@@ -1658,7 +1661,7 @@ export class ChatUIFactory {
           .show(2000);
 
         // Send identity message to backend
-        addon.api.websocket.send("zotero");
+        addon.api.websocket!.send("zotero");
         ztoolkit.log("Sent identity message: zotero");
 
         // Request history on first connection
@@ -1825,7 +1828,9 @@ export class ChatUIFactory {
       "role:",
       response.role,
       "content:",
-      response.content ? `"${response.content.substring(0, 50)}..."` : "null/empty",
+      response.content
+        ? `"${response.content.substring(0, 50)}..."`
+        : "null/empty",
       "reasoning_content:",
       response.reasoning_content
         ? `"${response.reasoning_content.substring(0, 50)}..."`
@@ -2456,7 +2461,7 @@ export class ChatUIFactory {
     }
 
     const request: WSRequest = {
-      type: "get_sessions",
+      type: "GET_SESSIONS" as any,
     };
     addon.api.websocket.send(JSON.stringify(request));
     ztoolkit.log("Requested sessions list");
