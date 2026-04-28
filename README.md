@@ -47,86 +47,62 @@ Download the latest `.xpi` file from the [Releases](https://github.com/windfollo
 
 ## Download Backend Binary File
 
-Download the backend service binary file [deepseek-for-zotero.exe](https://gitee.com/windheartyolo/deepseek-for-zotero/releases/download/backend_binary_file/deepseek-for-zotero.exe)
+Download the backend service binary file [deepseek-for-zotero.exe](https://gitee.com/windheartyolo/deepseek-for-zotero/releases/download/binary/deepseek-for-zotero.exe)
+
+## Download Browser Plugin
+
+Download the browser plugin [deepseek-for-zotero-browser-plugin.zip](https://gitee.com/windheartyolo/deepseek-for-zotero/releases/download/browser-plugin/deepseek-for-zotero-browser-plugin.zip)
 
 ## Execute Backend Binary File
 
 <div align="center">
   <img src="asserts/1.png" width="100%" />
 </div>
-
-### Settings Backend Service
-
-Click the Settings button to configure the backend service.
-
 <div align="center">
-  <img src="asserts/2.png" width="70%" />
+  <img src="asserts/2.png" width="50%" />
 </div>
 
-LLM Configuration should be set up before starting.
+Click Start the Service Button.
 
 <div align="center">
-  <img src="asserts/3.png" width="70%" />
+  <img src="asserts/3.png" width="50%" />
 </div>
 
-### Start The Backend Service
+## Install Browser Plugin
 
-Click the Start Service button to start the backend service.
+1. Open the Developer Mode in Browser.
+2. Drag and drop the browser plugin zip file in Zotero. The plugin will be installed automatically after the file is dropped.
 
 <div align="center">
   <img src="asserts/4.png" width="70%" />
 </div>
 
+## Connect Browser Plugin to Backend Service
+
+Then connect the browser plugin to the backend service.
+
 <div align="center">
   <img src="asserts/5.png" width="70%" />
 </div>
-
-## Execute Zotero Plugin
-
-if the backend service is running before execute the plugin, the plugin will connect and load history automatically.
-
 <div align="center">
   <img src="asserts/6.png" width="70%" />
 </div>
 
-if the backend service is not running, the plugin will be disconnected. You can click the Connect button to connect the plugin.
+## Connect Zotero Plugin to Backend Service
 
 <div align="center">
   <img src="asserts/7.png" width="70%" />
 </div>
 
-Then the plugin will be connected and the history will be loaded automatically.
-
 <div align="center">
   <img src="asserts/8.png" width="70%" />
 </div>
-
-## Chat with PDF
-
-You can chat with the PDF attachment. Upload the PDF by:
-
-1. Send PDF which is open in the Zotero Reader
-2. Upload PDF file from your file system
 
 <div align="center">
   <img src="asserts/9.png" width="70%" />
 </div>
 
-Then you can chat with ZoteroClaw about the PDF document.
-
-<div align="center">
-  <img src="asserts/10.png" width="70%" />
-</div>
-
-<div align="center">
-  <img src="asserts/11.png" width="70%" />
-</div>
-
-if the ui is bug, you can click the Refresh button to refresh the ui.
-
-<div align="center">
-  <img src="asserts/12.png" width="70%" />
-</div>
+Then You can use deepseek in Zotero.
 
 # Thanks
 
