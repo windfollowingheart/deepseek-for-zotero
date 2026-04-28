@@ -1,0 +1,23 @@
+# dot files
+.DS_Store
+
+# Node.js
+node_modules
+pnpm-lock.yaml
+yarn.lock
+
+# TSC
+tsconfig.tsbuildinfo
+
+# Scaffold
+.env
+.scaffold
+.vscode
+.claude
+
+build
+logs
+images
+AGENTS.md1
+AGENTS.md
+video.md

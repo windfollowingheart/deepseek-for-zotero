@@ -1,0 +1,1 @@
+pref("session_id", "");
