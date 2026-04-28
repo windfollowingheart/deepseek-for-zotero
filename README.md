@@ -1,9 +1,9 @@
 <div align="center">
-  <img src="asserts/zotero-claw.png" width="50%" />
+  <img src="asserts/deepseek-for-zotero.png" width="50%" />
 
-# ZoteroClaw
+# DeepSeek for Zotero
 
-**OpenClaw For Zotero**
+Use DeepSeek for free in Zotero.
 
 </div>
 
@@ -16,15 +16,17 @@
 
 </div>
 
+<div align="center">
+  <img src="asserts/introduction.png" width="100%" />
+</div>
+
 # Features
 
+- **Free DeepSeek Integration**: Use DeepSeek for free in Zotero.
 - **AI Chat Interface**: Chat with an AI assistant about your PDF documents
-- **PDF Reference**: Easily reference the current PDF being viewed
 - **File Attachments**: Upload files and attach them to your messages
 - **Markdown Rendering**: Supports markdown formatting in AI responses
 - **Streaming Responses**: Real-time streaming of AI responses
-- **Session Management**: Persistent chat sessions stored across Zotero restarts
-- **Connection Status**: Visual indicator for WebSocket connection state
 - **History Loading**: Load and review previous chat history
 
 # Support
@@ -37,15 +39,15 @@
 
 ## Download XPI File
 
-Download the latest `.xpi` file from the [Releases](https://github.com/windfollowingheart/zotero-claw/releases) page and install it in Zotero.
+Download the latest `.xpi` file from the [Releases](https://github.com/windfollowingheart/deepseek-for-zotero/releases) page and install it in Zotero.
 
-[github](https://github.com/windfollowingheart/zotero-claw/releases/download/v1.0.0/zotero-claw.xpi)
+[github](https://github.com/windfollowingheart/deepseek-for-zotero/releases/download/v1.0.0/deepseek-for-zotero.xpi)
 
-[gitee](https://gitee.com/windheartyolo/zotero-claw/releases/download/v1.0.0/zotero-claw.xpi)
+[gitee](https://gitee.com/windheartyolo/deepseek-for-zotero/releases/download/v1.0.0/deepseek-for-zotero.xpi)
 
 ## Download Backend Binary File
 
-Download the backend service binary file [zotero-claw.exe](https://gitee.com/windheartyolo/zotero-claw/releases/download/backend_binary_file/zotero-claw.exe)
+Download the backend service binary file [deepseek-for-zotero.exe](https://gitee.com/windheartyolo/deepseek-for-zotero/releases/download/backend_binary_file/deepseek-for-zotero.exe)
 
 ## Execute Backend Binary File
 

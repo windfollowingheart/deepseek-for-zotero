@@ -5,18 +5,16 @@ async function getPort(): Promise<number | null> {
   const home = FileUtils.getDir("Home", []).path;
   const targetPath = PathUtils.join(
     home,
-    ".zotero-claw",
-    "workspace",
+    ".deepseek-for-zotero",
     "config.json",
   );
-  console.log(targetPath);
   if (!(await IOUtils.exists(targetPath))) {
     new ztoolkit.ProgressWindow(addon.data.config.addonName)
       .createLine({
         text: "Config file not found",
-        type: "fail",
+        type: "error",
       })
-      .show();
+      .show(2000);
     return null;
   }
   const config = await IOUtils.readJSON(targetPath);
@@ -25,9 +23,9 @@ async function getPort(): Promise<number | null> {
     new ztoolkit.ProgressWindow(addon.data.config.addonName)
       .createLine({
         text: "Port not found in config",
-        type: "fail",
+        type: "error",
       })
-      .show();
+      .show(2000);
     return null;
   }
   return config.port;

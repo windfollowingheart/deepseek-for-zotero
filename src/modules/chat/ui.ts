@@ -10,6 +10,7 @@ import type {
   ChatSession,
   ChatUIState,
   FileAttachment,
+  HistoryMessage,
   MessageRenderState,
   StoredMessage,
   UIMessageType,
@@ -31,23 +32,10 @@ function generateId(): string {
 }
 
 /**
- * Get or create session ID from prefs
- * If prefs has no session_id, generate one and save it
+ * Get session ID - always returns "default"
  */
 function getOrCreateSessionId(): string {
-  const prefsKey = "extensions.zoteroclaw.chat.session_id";
-  let sessionId = Zotero.Prefs.get(prefsKey) as string;
-
-  if (!sessionId || sessionId.trim() === "") {
-    // Generate new session ID
-    const uuid = crypto.randomUUID();
-    sessionId = uuid.substring(0, 8);
-    // Save to prefs
-    Zotero.Prefs.set(prefsKey, sessionId);
-    ztoolkit.log("Generated new session_id:", sessionId);
-  }
-
-  return sessionId;
+  return "default";
 }
 
 /**
@@ -243,9 +231,20 @@ export class ChatUIFactory {
       this.handleLoadHistoryClick(doc),
     );
 
+    const newChatBtn = createElement(doc, "button", {
+      id: "chat-new-chat-btn",
+      classList: ["chat-connect-btn"],
+      textContent: "New Chat",
+      properties: { style: "display: none" },
+    });
+    newChatBtn.addEventListener("click", () =>
+      this.handleNewChatClick(doc),
+    );
+
     statusBar.appendChild(statusIndicator);
     statusBar.appendChild(connectBtn);
     statusBar.appendChild(loadHistoryBtn);
+    statusBar.appendChild(newChatBtn);
 
     // Messages container
     const messagesContainer = createElement(doc, "div", {
@@ -752,6 +751,22 @@ export class ChatUIFactory {
       return;
     }
 
+    // Check if all attachments are uploaded
+    const pendingUploads = this.state.attachments.filter(
+      (att) => att.uploadStatus !== "complete",
+    );
+    if (pendingUploads.length > 0) {
+      ztoolkit.log("Some files are still uploading");
+      new ztoolkit.ProgressWindow(addon.data.config.addonName)
+        .createLine({
+          text: `❌ ${pendingUploads.length} files still uploading, please wait`,
+          type: "fail",
+          progress: 100,
+        })
+        .show(2000);
+      return;
+    }
+
     // Check WebSocket connection before doing anything
     if (
       !addon.api.websocket ||
@@ -842,7 +857,7 @@ export class ChatUIFactory {
   }
 
   /**
-   * Send message via WebSocket (includes file attachments)
+   * Send message via WebSocket
    * Returns true if sent successfully, false otherwise
    */
   private sendWebSocketMessage(userMessage: UserMessage): boolean {
@@ -862,21 +877,14 @@ export class ChatUIFactory {
     }
 
     try {
-      // Build request with attachments (only file paths)
+      // Build FILL_AND_SEND request
       const request: WSRequest = {
-        type: "chat",
-        session_id: userMessage.session_id,
-        message: userMessage.user_query,
-        attachments: userMessage.attachments?.map((att) => ({
-          name: att.name,
-          type: att.type,
-          size: att.size,
-          path: att.path,
-        })),
+        type: "FILL_AND_SEND" as any,
+        text: userMessage.user_query,
       };
 
       addon.api.websocket.send(JSON.stringify(request));
-      ztoolkit.log("Sent chat request via WebSocket:", request);
+      ztoolkit.log("Sent FILL_AND_SEND request via WebSocket:", request);
       return true;
     } catch (error) {
       ztoolkit.log("Failed to send WebSocket message:", error);
@@ -990,7 +998,7 @@ export class ChatUIFactory {
    */
   private handleHistoryMessages(
     sessionId: string,
-    messages: BackendMessage[],
+    messages: HistoryMessage[],
   ): void {
     const doc = this.currentDoc;
     if (!doc) {
@@ -1024,36 +1032,32 @@ export class ChatUIFactory {
     }
 
     // Process each history message based on role
-    for (const msg of messages) {
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      const msgId = generateId();
+
       // Store message
       session.messages.push({
-        id: msg.id,
+        id: msgId,
         role: msg.role,
         content: msg.content,
         reasoning_content: msg.reasoning_content,
-        files: msg.files,
       });
 
       // Render based on role
       if (msg.role === "user") {
-        this.renderUserMessageFromBackend(doc, {
-          id: msg.id,
-          session_id: sessionId,
-          role: "user",
-          content: msg.content,
-          files: msg.files,
-        });
+        this.renderHistoryUserMessage(doc, msgId, msg.content, msg.file_attachments);
       } else if (msg.role === "assistant") {
         // Render thinking if reasoning_content exists
         if (msg.reasoning_content) {
-          this.renderThinkingMessage(doc, msg.id, msg.reasoning_content);
+          this.renderThinkingMessage(doc, msgId, msg.reasoning_content);
         }
         // Render content
         if (msg.content) {
-          this.renderContentMessage(doc, msg.id, msg.content);
+          this.renderContentMessage(doc, msgId, msg.content);
         }
       } else if (msg.role === "tool") {
-        this.renderToolMessage(doc, msg.id, msg.content);
+        this.renderToolMessage(doc, msgId, msg.content);
       }
     }
 
@@ -1212,6 +1216,32 @@ export class ChatUIFactory {
     // Get file name from path
     const fileName = filePath.split(/[/\\]/).pop() || "Unknown";
 
+    // Check for duplicate file name
+    const isDuplicate = this.state.attachments.some(
+      (att) => att.name === fileName,
+    );
+    if (isDuplicate) {
+      const alert = ztoolkit.getGlobal("alert");
+      alert(`重复文件: ${fileName} 已添加`);
+      return;
+    }
+
+    // Check WebSocket connection before uploading
+    if (
+      !addon.api.websocket ||
+      addon.api.websocket.readyState !== WebSocket.OPEN
+    ) {
+      ztoolkit.log("WebSocket not connected, cannot upload file");
+      new ztoolkit.ProgressWindow(addon.data.config.addonName)
+        .createLine({
+          text: "❌ WebSocket not connected",
+          type: "error",
+          progress: 100,
+        })
+        .show(2000);
+      return;
+    }
+
     // Get file size
     let fileSize = 0;
     try {
@@ -1232,24 +1262,25 @@ export class ChatUIFactory {
             ? "text/plain"
             : "application/octet-stream";
 
-    // Add as attachment
+    // Add as attachment with uploading status
     const fileAttachment: FileAttachment = {
       name: fileName,
       type: mimeType,
       size: fileSize,
       path: filePath,
+      uploadStatus: "uploading",
     };
 
     this.state.attachments.push(fileAttachment);
     this.updateAttachmentsDisplay(doc);
 
-    new ztoolkit.ProgressWindow(addon.data.config.addonName)
-      .createLine({
-        text: `✅ File added: ${fileName}`,
-        type: "success",
-        progress: 100,
-      })
-      .show(2000);
+    // Send upload request to backend via WebSocket
+    const request: WSRequest = {
+      type: "UPLOAD_FILE" as any,
+      filePath: filePath,
+    };
+    addon.api.websocket.send(JSON.stringify(request));
+    ztoolkit.log("Sent file upload request:", filePath);
   }
 
   /**
@@ -1370,14 +1401,24 @@ export class ChatUIFactory {
         classList: ["chat-attachment-item"],
       });
 
-      // Display differently for path-based vs data-based attachments
-      const displayInfo = att.path
-        ? `&#128196; ${att.name} [PDF]`
-        : `&#128196; ${att.name} (${this.formatFileSize(att.size)})`;
-
+      // Display differently based on upload status
       const nameEl = createElement(doc, "span");
-      nameEl.innerHTML = displayInfo;
 
+      if (att.uploadStatus === "uploading") {
+        nameEl.innerHTML = `&#128196; ${att.name} 上传中...`;
+        attEl.appendChild(nameEl);
+      } else if (att.uploadStatus === "complete") {
+        nameEl.innerHTML = `&#128196; ${att.name}`;
+        attEl.appendChild(nameEl);
+      } else if (att.uploadStatus === "error") {
+        nameEl.innerHTML = `&#128196; ${att.name} 上传失败`;
+        attEl.appendChild(nameEl);
+      } else {
+        nameEl.innerHTML = `&#128196; ${att.name}`;
+        attEl.appendChild(nameEl);
+      }
+
+      // Remove button
       const removeBtn = createElement(doc, "button", {
         classList: ["chat-attachment-remove"],
         innerHTML: "&#10005;",
@@ -1387,7 +1428,6 @@ export class ChatUIFactory {
         this.removeAttachment(doc, att),
       );
 
-      attEl.appendChild(nameEl);
       attEl.appendChild(removeBtn);
       container.appendChild(attEl);
     }
@@ -1497,6 +1537,92 @@ export class ChatUIFactory {
   }
 
   /**
+   * Handle new chat button click
+   */
+  private handleNewChatClick(doc: Document): void {
+    // Check WebSocket connection
+    if (
+      !addon.api.websocket ||
+      addon.api.websocket.readyState !== WebSocket.OPEN
+    ) {
+      ztoolkit.log("WebSocket not connected, cannot create new chat");
+      new ztoolkit.ProgressWindow(addon.data.config.addonName)
+        .createLine({
+          text: "❌ WebSocket not connected",
+          type: "error",
+          progress: 100,
+        })
+        .show(2000);
+      return;
+    }
+
+    // Send new_chat request to backend
+    this.requestNewChat("default");
+
+    // Clear current session messages in UI
+    this.clearCurrentSessionUI(doc);
+
+    // Show success notification
+    new ztoolkit.ProgressWindow(addon.data.config.addonName)
+      .createLine({
+        text: "✅ New chat created",
+        type: "success",
+        progress: 100,
+      })
+      .show(2000);
+  }
+
+  /**
+   * Request new chat from WebSocket
+   */
+  requestNewChat(sessionId: string): void {
+    if (
+      !addon.api.websocket ||
+      addon.api.websocket.readyState !== WebSocket.OPEN
+    ) {
+      ztoolkit.log("WebSocket not connected, cannot request new chat");
+      return;
+    }
+
+    const request: WSRequest = {
+      type: "NEW_CHAT" as any,
+      sessionId: sessionId,
+    };
+    addon.api.websocket.send(JSON.stringify(request));
+    ztoolkit.log("Requested new chat with session:", sessionId);
+  }
+
+  /**
+   * Clear current session UI (messages only)
+   */
+  private clearCurrentSessionUI(doc: Document): void {
+    this.messageStates.clear();
+    this.messageElements.clear();
+
+    const messagesContainer = doc.getElementById("chat-messages");
+    if (messagesContainer) {
+      messagesContainer.innerHTML = "";
+    }
+  }
+
+  /**
+   * Create new session with specified ID
+   */
+  private createNewSessionWithId(sessionId: string): void {
+    const session: ChatSession = {
+      session_id: sessionId,
+      messages: [],
+      created_at: new Date(),
+    };
+    this.state.currentSession = session;
+    // Remove old session with same ID if exists
+    this.state.sessions = this.state.sessions.filter(
+      (s) => s.session_id !== sessionId,
+    );
+    this.state.sessions.push(session);
+  }
+
+  /**
    * Connect to WebSocket (auto-connect)
    * Port is obtained from config file via getPort()
    */
@@ -1530,6 +1656,11 @@ export class ChatUIFactory {
             text: "WebSocket connected",
           })
           .show(2000);
+
+        // Send identity message to backend
+        addon.api.websocket.send("zotero");
+        ztoolkit.log("Sent identity message: zotero");
+
         // Request history on first connection
         const sessionId = getOrCreateSessionId();
         this.requestHistory(sessionId);
@@ -1621,26 +1752,230 @@ export class ChatUIFactory {
   }
 
   /**
-   * Handle WebSocket response (get_sessions_response, get_history_response)
+   * Handle WebSocket response (SESSIONS, HISTORY, NEW_CHAT_RESPONSE, FILE_UPLOAD_COMPLETE, STREAM_CHUNK, STREAM_END)
    */
   private handleWebSocketResponse(response: WSResponse): void {
+    const doc = this.currentDoc;
+
     switch (response.type) {
-      case "get_sessions_response":
+      case "SESSIONS":
         // Sessions list response
-        if (response.session_ids) {
-          this.handleSessionsResponse(response.session_ids);
+        if (response.sessionIds) {
+          this.handleSessionsResponse(response.sessionIds);
         }
         break;
 
-      case "get_history_response":
+      case "HISTORY":
         // History messages response
-        if (response.messages && response.session_id) {
-          this.handleHistoryMessages(response.session_id, response.messages);
+        if (response.messages && response.sessionId) {
+          this.handleHistoryMessages(response.sessionId, response.messages);
+        }
+        break;
+
+      case "NEW_CHAT_RESPONSE":
+        // New chat response - just clear messages
+        if (this.state.currentSession) {
+          this.state.currentSession.session_id = "default";
+          this.state.currentSession.messages = [];
+        }
+        ztoolkit.log("New chat created, session cleared");
+        break;
+
+      case "FILE_UPLOAD_COMPLETE":
+        // File upload complete response
+        if (response.fileName && doc) {
+          this.handleFileUploadComplete(response.fileName, doc);
+        }
+        break;
+
+      case "STREAM_CHUNK":
+        // Stream chunk - incremental content
+        if (response.id) {
+          this.handleStreamChunk(response);
+        }
+        break;
+
+      case "STREAM_END":
+        // Stream end - response complete
+        if (response.id) {
+          this.handleStreamEnd(response.id);
         }
         break;
 
       default:
         ztoolkit.log("Unknown response type:", response.type);
+    }
+  }
+
+  /**
+   * Handle stream chunk (incremental content)
+   */
+  private handleStreamChunk(response: WSResponse): void {
+    const doc = this.currentDoc;
+    if (!doc) {
+      ztoolkit.log("No document available");
+      return;
+    }
+
+    // Debug log
+    ztoolkit.log(
+      "STREAM_CHUNK received:",
+      "id:",
+      response.id,
+      "role:",
+      response.role,
+      "content:",
+      response.content ? `"${response.content.substring(0, 50)}..."` : "null/empty",
+      "reasoning_content:",
+      response.reasoning_content
+        ? `"${response.reasoning_content.substring(0, 50)}..."`
+        : "null/empty",
+    );
+
+    // Ensure current session exists
+    if (!this.state.currentSession) {
+      ztoolkit.log("No current session, creating one");
+      this.createNewSession();
+    }
+
+    // Store/update message (incremental append)
+    const existingMsg = this.state.currentSession?.messages.find(
+      (m) => m.id === response.id,
+    );
+    if (existingMsg) {
+      // Incremental append
+      if (response.content) {
+        existingMsg.content += response.content;
+      }
+      if (response.reasoning_content) {
+        existingMsg.reasoning_content =
+          (existingMsg.reasoning_content || "") + response.reasoning_content;
+      }
+    } else {
+      // New message
+      const storedMsg: StoredMessage = {
+        id: response.id!,
+        role: response.role || "assistant",
+        content: response.content || "",
+        reasoning_content: response.reasoning_content || "",
+      };
+      this.state.currentSession?.messages.push(storedMsg);
+    }
+
+    // Get stored message for rendering
+    const storedMsg = this.state.currentSession?.messages.find(
+      (m) => m.id === response.id,
+    );
+
+    if (response.role === "assistant") {
+      // Render thinking if reasoning_content exists
+      if (storedMsg?.reasoning_content?.trim()) {
+        const thinkingId = `${response.id}-thinking`;
+        const existingThinkingEl = doc.querySelector(
+          `[data-message-id="${thinkingId}"]`,
+        );
+        if (existingThinkingEl) {
+          const contentEl = existingThinkingEl.querySelector(
+            ".chat-collapsible-content",
+          );
+          if (contentEl) {
+            contentEl.textContent = storedMsg.reasoning_content;
+          }
+        } else {
+          this.renderThinkingMessage(
+            doc,
+            response.id!,
+            storedMsg.reasoning_content,
+            false,
+          );
+        }
+      }
+
+      // Render content if exists
+      if (storedMsg?.content?.trim()) {
+        const existingContentEl = doc.querySelector(
+          `[data-message-id="${response.id}"].chat-message-content`,
+        );
+        if (existingContentEl) {
+          const contentEl = existingContentEl.querySelector(
+            ".chat-agent-content",
+          );
+          if (contentEl) {
+            contentEl.innerHTML = renderMarkdown(storedMsg.content);
+          }
+        } else {
+          this.renderContentMessage(doc, response.id!, storedMsg.content);
+        }
+      }
+
+      // Scroll to bottom
+      const messagesContainer = doc.getElementById("chat-messages");
+      if (messagesContainer) {
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+      }
+    }
+  }
+
+  /**
+   * Handle stream end (response complete)
+   */
+  private handleStreamEnd(messageId: string): void {
+    const doc = this.currentDoc;
+
+    // Reset sending state and enable send button
+    this.state.isSending = false;
+    if (doc) {
+      this.updateSendButtonState(doc, false);
+    }
+
+    // Show all copy buttons
+    if (doc) {
+      const copyButtons = doc.querySelectorAll(".chat-copy-btn");
+      for (const btn of copyButtons) {
+        (btn as HTMLElement).style.display = "block";
+      }
+    }
+
+    new ztoolkit.ProgressWindow(addon.data.config.addonName)
+      .createLine({
+        text: "✅ Response completed!",
+        type: "success",
+        progress: 100,
+      })
+      .show(2000);
+
+    ztoolkit.log("Stream ended for message:", messageId);
+  }
+
+  /**
+   * Handle file upload complete
+   */
+  private handleFileUploadComplete(fileName: string, doc: Document): void {
+    // Find the attachment by file name
+    const attachment = this.state.attachments.find(
+      (att) => att.name === fileName,
+    );
+    if (attachment) {
+      attachment.uploadStatus = "complete";
+      this.updateAttachmentsDisplay(doc);
+
+      // Truncate file name if > 10 characters
+      const displayName =
+        fileName.length > 10 ? fileName.substring(0, 10) + "..." : fileName;
+
+      new ztoolkit.ProgressWindow(addon.data.config.addonName)
+        .createLine({
+          text: "文件上传成功",
+          type: "success",
+          progress: 100,
+        })
+        .createLine({
+          text: displayName,
+          type: "default",
+          progress: 100,
+        })
+        .show(2000);
+      ztoolkit.log("File upload complete:", fileName);
     }
   }
 
@@ -1836,6 +2171,58 @@ export class ChatUIFactory {
 
     // Copy button
     const copyBtn = this.createCopyButtonWithContent(doc, msg.content);
+    messageContainer.appendChild(copyBtn);
+
+    const messagesContainer = doc.getElementById("chat-messages");
+    if (messagesContainer) {
+      messagesContainer.appendChild(messageContainer);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+  }
+
+  /**
+   * Render history user message (from HISTORY response)
+   */
+  private renderHistoryUserMessage(
+    doc: Document,
+    msgId: string,
+    content: string,
+    file_attachments?: string[],
+  ): void {
+    const messageContainer = createElement(doc, "div", {
+      classList: ["chat-message", "chat-message-user"],
+    });
+    messageContainer.dataset.messageId = msgId;
+
+    // Display file attachments if present
+    if (file_attachments && file_attachments.length > 0) {
+      const filesDiv = createElement(doc, "div", {
+        classList: ["chat-attachments"],
+      });
+
+      for (const fileName of file_attachments) {
+        const fileEl = createElement(doc, "div", {
+          classList: ["chat-attachment-item"],
+        });
+
+        const nameEl = createElement(doc, "span");
+        nameEl.innerHTML = `&#128196; ${fileName}`;
+
+        fileEl.appendChild(nameEl);
+        filesDiv.appendChild(fileEl);
+      }
+
+      messageContainer.appendChild(filesDiv);
+    }
+
+    const contentEl = createElement(doc, "div", {
+      classList: ["chat-message-content", "chat-user-content"],
+    });
+    contentEl.textContent = content;
+    messageContainer.appendChild(contentEl);
+
+    // Copy button
+    const copyBtn = this.createCopyButtonWithContent(doc, content);
     messageContainer.appendChild(copyBtn);
 
     const messagesContainer = doc.getElementById("chat-messages");
@@ -2042,8 +2429,8 @@ export class ChatUIFactory {
     }
 
     const request: WSRequest = {
-      type: "get_history",
-      session_id: sessionId,
+      type: "GET_HISTORY" as any,
+      sessionId: sessionId,
     };
     addon.api.websocket.send(JSON.stringify(request));
     ztoolkit.log("Requested history for session:", sessionId);

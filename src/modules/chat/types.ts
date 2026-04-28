@@ -5,12 +5,12 @@
 /**
  * WebSocket request types - sent from client to backend
  */
-export type WSRequestType = "chat" | "get_history" | "get_sessions";
+export type WSRequestType = "FILL_AND_SEND" | "GET_HISTORY" | "GET_SESSIONS" | "NEW_CHAT" | "UPLOAD_FILE";
 
 /**
  * WebSocket response types - received from backend
  */
-export type WSResponseType = "get_sessions_response" | "get_history_response";
+export type WSResponseType = "SESSIONS" | "HISTORY" | "NEW_CHAT_RESPONSE" | "FILE_UPLOAD_COMPLETE" | "STREAM_CHUNK" | "STREAM_END";
 
 /**
  * Message role types - from backend
@@ -30,6 +30,7 @@ export interface FileAttachment {
   type: string;
   size: number;
   path: string; // Absolute file path
+  uploadStatus: "pending" | "uploading" | "complete" | "error"; // Upload status
 }
 
 /**
@@ -37,9 +38,9 @@ export interface FileAttachment {
  */
 export interface WSRequest {
   type: WSRequestType;
-  session_id?: string;
-  message?: string; // For chat request
-  attachments?: FileAttachment[]; // File attachments (paths)
+  text?: string; // For FILL_AND_SEND request
+  sessionId?: string; // For GET_HISTORY, NEW_CHAT request
+  filePath?: string; // For UPLOAD_FILE request
 }
 
 /**
@@ -60,9 +61,26 @@ export interface WSChatMessage {
  */
 export interface WSResponse {
   type: WSResponseType;
-  session_id?: string;
-  session_ids?: string[]; // For get_sessions_response
-  messages?: BackendMessage[]; // For get_history_response
+  sessionId?: string; // For HISTORY
+  sessionIds?: string[]; // For SESSIONS
+  messages?: HistoryMessage[]; // For HISTORY
+  newSessionId?: string; // For NEW_CHAT_RESPONSE
+  fileName?: string; // For FILE_UPLOAD_COMPLETE
+  id?: string; // For STREAM_CHUNK and STREAM_END
+  role?: MessageRole; // For STREAM_CHUNK
+  content?: string; // For STREAM_CHUNK
+  reasoning_content?: string; // For STREAM_CHUNK
+}
+
+/**
+ * History message structure - from HISTORY response
+ */
+export interface HistoryMessage {
+  role: MessageRole;
+  content: string;
+  reasoning_content?: string | null;
+  file_attachments?: string[]; // File names
+  timestamp?: string;
 }
 
 /**
